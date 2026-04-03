@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AICE Curriculum Hub - Florida District Synthesis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Chosen Palette: Warm Neutrals with Cambridge Slate Blue -->
+    <!-- Application Structure Plan: A dashboard architecture designed for rapid curriculum comparison. A left sidebar handles course switching, while the main stage provides a dynamic "Year at a Glance" (YAG) and detailed Scope & Sequence. A new "Print/Export" feature has been added to allow users to generate professional, clean PDF pacing guides from the interactive data. -->
+    <!-- Visualization & Content Choices: 
+         1. Course Navigation -> Goal: Organize -> Sidebar List.
+         2. Year at a Glance -> Goal: Timeline -> 4-Column Responsive Grid.
+         3. Export Tool -> Goal: Share -> Print Media Queries -> Justification: Allows users to bridge the gap between digital exploration and physical documentation.
+         4. Florida Adoption Data -> Goal: Compare -> Bar Chart (Chart.js). -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF7;
+            color: #334155;
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 350px;
+        }
+
+        .nav-btn.active {
+            background-color: #0F172A;
+            color: white;
+            font-weight: 600;
+            border-left: 4px solid #38BDF8;
+        }
+        
+        .nav-btn {
+            border-left: 4px solid transparent;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .accordion-content.open {
+            max-height: 1000px;
+        }
+        
+        .unicode-icon {
+            font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+        }
+
+        /* PRINT STYLES - Optimized for PDF/Paper Export */
+        @media print {
+            nav, #mobile-header, .no-print, button, .chart-container {
+                display: none !important;
+            }
+            body, main {
+                background: white !important;
+                overflow: visible !important;
+                height: auto !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            #dashboard-state {
+                display: block !important;
+                padding: 20px !important;
+                max-width: 100% !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .accordion-content {
+                max-height: none !important;
+                overflow: visible !important;
+                display: block !important;
+                border-left: 2px solid #e2e8f0 !important;
+                padding-bottom: 20px !important;
+            }
+            .rounded-2xl, .rounded-xl {
+                border-radius: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+            .grid {
+                display: block !important;
+            }
+            .yag-card {
+                page-break-inside: avoid;
+                margin-bottom: 20px;
+                border-bottom: 1px solid #eee !important;
+                padding-bottom: 15px !important;
+            }
+            h2, h3 {
+                color: black !important;
+                page-break-after: avoid;
+            }
+            .course-header-box {
+                border-bottom: 2px solid #0f172a !important;
+                margin-bottom: 30px !important;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Mobile Header -->
+    <div id="mobile-header" class="md:hidden bg-slate-900 text-white p-4 flex justify-between items-center shadow-md z-20 no-print">
+        <h1 class="text-lg font-bold">AICE Curriculum Hub</h1>
+        <button id="mobile-menu-btn" class="text-2xl p-1">&#9776;</button>
+    </div>
+
+    <!-- Sidebar Navigation -->
+    <nav id="sidebar" class="bg-white border-r border-slate-200 w-full md:w-72 flex-shrink-0 flex flex-col h-full absolute md:relative z-10 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out shadow-lg md:shadow-none no-print">
+        <div class="p-6 hidden md:block">
+            <h1 class="text-2xl font-bold text-slate-900 leading-tight">AICE Scope & Sequence</h1>
+            <p class="text-xs text-slate-500 mt-2 uppercase tracking-wider font-semibold">Florida District Synthesis</p>
+        </div>
+        
+        <div class="px-4 pb-2 pt-4 md:pt-0">
+            <p class="text-sm font-semibold text-slate-600 mb-3 px-2">Select Course</p>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-2 pb-6 space-y-1" id="course-nav"></div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 h-full overflow-y-auto bg-[#FDFBF7] relative scroll-smooth p-4 md:p-8">
+        
+        <!-- Welcome State -->
+        <div id="welcome-state" class="flex flex-col items-center justify-center h-full text-center max-w-2xl mx-auto space-y-6 no-print">
+            <div class="text-6xl unicode-icon">&#x1F4DA;</div>
+            <h2 class="text-3xl font-bold text-slate-800">Curriculum Explorer</h2>
+            <p class="text-lg text-slate-600">Select an AICE course from the sidebar to view synthesized pacing guides and export them as professional documents for your team.</p>
+        </div>
+
+        <!-- Dashboard State -->
+        <div id="dashboard-state" class="hidden space-y-8 pb-12 max-w-6xl mx-auto">
+            
+            <!-- Header Section -->
+            <header class="bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-slate-100 flex flex-col md:flex-row md:items-start justify-between gap-6 course-header-box">
+                <div class="flex-1">
+                    <div class="flex items-center gap-3 mb-2">
+                        <span id="course-icon" class="text-3xl unicode-icon">&#x1F4D6;</span>
+                        <h2 id="course-title" class="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">Course Title</h2>
+                    </div>
+                    <p id="course-overview" class="text-slate-600 text-lg leading-relaxed mt-4 max-w-3xl">Course overview description.</p>
+                    
+                    <button onclick="window.print()" class="mt-6 inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-lg font-medium transition-all no-print">
+                        <span class="unicode-icon">&#x1F5A8;</span> Print Pacing Guide (PDF)
+                    </button>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 min-w-[200px] text-center no-print">
+                    <p class="text-sm text-slate-500 font-semibold uppercase tracking-wide">FL District Adoption</p>
+                    <p id="course-adoption-stat" class="text-4xl font-bold text-sky-600 mt-1">--%</p>
+                </div>
+            </header>
+
+            <!-- Year at a Glance -->
+            <section>
+                <h3 class="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <span class="text-xl unicode-icon">&#x23F3;</span> Year at a Glance (Pacing)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" id="yag-container"></div>
+            </section>
+
+            <!-- Details Section -->
+            <section>
+                <h3 class="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <span class="text-xl unicode-icon">&#x1F4CB;</span> Full Scope & Sequence Details
+                </h3>
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-100" id="scope-sequence-container"></div>
+            </section>
+
+            <!-- Data Visualization (Charts are typically hidden in print to save ink/layout) -->
+            <section class="no-print">
+                <h3 class="text-2xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <span class="text-xl unicode-icon">&#x1F4CA;</span> State Context
+                </h3>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <div class="chart-container">
+                        <canvas id="adoptionChart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        const curriculumData = {
+            "General Papers": {
+                icon: "&#x270D;",
+                overview: "Develops highly transferable skills including comprehension, constructing arguments, and writing clearly. This guide follows the standard Florida 36-week pacing model.",
+                adoption: 88,
+                quarters: [
+                    { title: "Quarter 1", focus: "Essay Structure & Core Themes", topics: ["Understanding Discursive vs. Argumentative", "Deconstructing Prompts", "Theme: Historical/Political Issues", "Thesis Formulation"], assessment: "Timed Practice Essay (Section 2 focus)" },
+                    { title: "Quarter 2", focus: "Comprehension & Logic", topics: ["Close Reading Strategies", "Identifying Logical Fallacies", "Theme: Science & Tech", "Summarizing Complex Texts"], assessment: "Mock Paper 1 (Comprehension)" },
+                    { title: "Quarter 3", focus: "Advanced Argumentation", topics: ["Integrating Evidence", "Counter-arguments & Rebuttals", "Theme: Arts & Literature", "Refining Style and Tone"], assessment: "Mock Paper 2 (Essay)" },
+                    { title: "Quarter 4", focus: "Exam Preparation", topics: ["Past Paper Analysis", "Time Management Strategies", "Peer Review & Editing", "Final Thematic Reviews"], assessment: "Full Cambridge Mock Exam" }
+                ]
+            },
+            "International History": {
+                icon: "&#x1F30E;",
+                overview: "Explores major international historical events and themes, focusing on developing source analysis and essay writing skills.",
+                adoption: 75,
+                quarters: [
+                    { title: "Quarter 1", focus: "Empire and Expansion", topics: ["European Imperialism in Africa", "Causes and Impacts", "Source Evaluation", "Historiography"], assessment: "DBQ Practice" },
+                    { title: "Quarter 2", focus: "The League of Nations & 1920s", topics: ["Post-WWI Settlement", "League Failures", "Rise of Extremism", "Essay Structure"], assessment: "Paper 2 Essay Practice" },
+                    { title: "Quarter 3", focus: "Origins of the Cold War", topics: ["Ideological conflicts", "Berlin & Cuba Crises", "Synthesis of sources", "Source comparison"], assessment: "Mock Paper 1" },
+                    { title: "Quarter 4", focus: "Review & Synthesis", topics: ["Thematic connections", "Cross-referencing sources", "Exam timing", "Full topic review"], assessment: "Full Mock Exam" }
+                ]
+            },
+            "English Language": {
+                icon: "&#x1F4D4;",
+                overview: "Focuses on text analysis and diverse writing formats. The year is split between analysis and creative production.",
+                adoption: 82,
+                quarters: [
+                    { title: "Quarter 1", focus: "Text Analysis", topics: ["Audience & Purpose", "Linguistic Devices", "Non-fiction analysis", "Commentary Structure"], assessment: "Analysis Commentary" },
+                    { title: "Quarter 2", focus: "Directed Writing", topics: ["Transforming Texts", "Speeches & Articles", "Tone and Register", "Comparative Analysis"], assessment: "Mock Paper 1" },
+                    { title: "Quarter 3", focus: "Imaginative Writing", topics: ["Narrative Structure", "Sensory Description", "Atmosphere", "Character Voice"], assessment: "Writing Portfolio" },
+                    { title: "Quarter 4", focus: "Exam Prep", topics: ["Unseen texts", "Paper 2 Timing", "Examiner Reports", "Mechanics Polish"], assessment: "Full Mock Exam" }
+                ]
+            },
+            "Environmental Management": {
+                icon: "&#x1F331;",
+                overview: "Interdisciplinary study of environmental issues. Pacing follows Earth's spheres and sustainable human management.",
+                adoption: 60,
+                quarters: [
+                    { title: "Quarter 1", focus: "Lithosphere & Atmosphere", topics: ["Rock Cycle", "Weather Patterns", "Resource Extraction", "Pollution"], assessment: "Data Response Test" },
+                    { title: "Quarter 2", focus: "Hydrosphere & Biosphere", topics: ["Ocean Currents", "Ecosystems", "Water Security", "Biodiversity"], assessment: "Mid-Term Exam" },
+                    { title: "Quarter 3", focus: "Human Sustainability", topics: ["Population", "Food Security", "Conservation", "Energy Transition"], assessment: "Case Study Project" },
+                    { title: "Quarter 4", focus: "Fieldwork & Prep", topics: ["Investigative Skills", "Data Interpretation", "Past Papers", "Local Study"], assessment: "Full Mock Exam" }
+                ]
+            },
+            "Drama": {
+                icon: "&#x1F3AD;",
+                overview: "Combines performance with theory. Balances devised pieces with academic analysis of prescribed texts.",
+                adoption: 35,
+                quarters: [
+                    { title: "Quarter 1", focus: "Foundations", topics: ["Vocal/Physical techniques", "Improvisation", "Text 1 intro", "Practitioner study"], assessment: "Performance Monologue" },
+                    { title: "Quarter 2", focus: "Devising", topics: ["Stimulus exploration", "Structuring work", "Rehearsal methodology", "Log Writing"], assessment: "Devised Piece Draft" },
+                    { title: "Quarter 3", focus: "Text in Context", topics: ["Staging text 2", "Technical Design", "Directorial approach", "Essay focus"], assessment: "Written Mock" },
+                    { title: "Quarter 4", focus: "Final Prep", topics: ["Polishing performance", "Recordings", "Exam Review", "Portfolio"], assessment: "Final Coursework" }
+                ]
+            },
+            "Global Perspectives": {
+                icon: "&#x1F5FA;",
+                overview: "Skills-based course focusing on critical thinking and research. Pacing follows the three core assessment components.",
+                adoption: 92,
+                quarters: [
+                    { title: "Quarter 1", focus: "Critical Thinking", topics: ["Argument deconstruction", "Source credibility", "Research questions", "Global Themes"], assessment: "Component 1 Practice" },
+                    { title: "Quarter 2", focus: "Research Essay", topics: ["2000-word structure", "Perspectives", "Drafting", "Citations"], assessment: "Essay Draft" },
+                    { title: "Quarter 3", focus: "Team Project", topics: ["Local issues", "Collaboration", "Solutions", "Presentation"], assessment: "Team Presentation" },
+                    { title: "Quarter 4", focus: "Reflective Paper", topics: ["Reflection writing", "Coursework finalization", "Exam review", "Mock Exam"], assessment: "Final Portfolios" }
+                ]
+            },
+            "Marine Science": {
+                icon: "&#x1F41F;",
+                overview: "Scientific study of marine environments. Balancing theory with practical data analysis.",
+                adoption: 55,
+                quarters: [
+                    { title: "Quarter 1", focus: "Oceanography", topics: ["Experimental design", "Tides & Currents", "Chemical properties", "Tectonics"], assessment: "Lab Skills Test" },
+                    { title: "Quarter 2", focus: "Ecology", topics: ["Reefs & Mangroves", "Food Webs", "Nutrient Cycles", "Symbiosis"], assessment: "Ecosystems Exam" },
+                    { title: "Quarter 3", focus: "Human Impact", topics: ["Fisheries", "Aquaculture", "Pollution", "Conservation"], assessment: "Data Mock Paper" },
+                    { title: "Quarter 4", focus: "Review", topics: ["AS Level Review", "Data Interpretation", "Past Papers", "Synthesis"], assessment: "Full Mock Exam" }
+                ]
+            },
+            "Psychology": {
+                icon: "&#x1F9E0;",
+                overview: "Examines core approaches and key studies systematically across four major psychological pillars.",
+                adoption: 70,
+                quarters: [
+                    { title: "Quarter 1", focus: "Biological Approach", topics: ["Research Methods", "Ethics", "Brain Function", "Case Studies"], assessment: "Methods Project" },
+                    { title: "Quarter 2", focus: "Cognitive Approach", topics: ["Memory", "Attention", "Study Evaluation", "Paper 1 prep"], assessment: "Approach Exam" },
+                    { title: "Quarter 3", focus: "Social & Learning", topics: ["Conditioning", "Social Influences", "Comparison", "Paper 2 prep"], assessment: "Mock Paper 1" },
+                    { title: "Quarter 4", focus: "Exam Prep", topics: ["Issues & Debates", "Methodology Review", "Timed Essays", "Final Review"], assessment: "Full Mock Exam" }
+                ]
+            },
+            "Spanish": {
+                icon: "&#x1F5E3;",
+                overview: "Develops high-level language proficiency and cultural awareness across the Hispanic world.",
+                adoption: 45,
+                quarters: [
+                    { title: "Quarter 1", focus: "Society", topics: ["Family Dynamics", "Urban Life", "Subjunctive", "Essay Writing"], assessment: "Discursive Essay" },
+                    { title: "Quarter 2", focus: "Tech & Environment", topics: ["Climate change", "Impact of Tech", "Speaking formats", "Oral debate"], assessment: "Oral Mock" },
+                    { title: "Quarter 3", focus: "Text Analysis", topics: ["Journalistic texts", "Literature", "Reading strategy", "Translation"], assessment: "Paper 2 Mock" },
+                    { title: "Quarter 4", focus: "Listening & Oral", topics: ["Listening practice", "Topic refinement", "Vocab synthesis", "Timed mocks"], assessment: "Full Exam Suite" }
+                ]
+            },
+            "Thinking Skills": {
+                icon: "&#x2699;",
+                overview: "Focused on mathematical problem-solving and verbal critical evaluation of evidence.",
+                adoption: 65,
+                quarters: [
+                    { title: "Quarter 1", focus: "Problem Solving", topics: ["Data Processing", "Spatial Reasoning", "Procedures", "Modeling"], assessment: "Paper 1 Skills" },
+                    { title: "Quarter 2", focus: "Critical Thinking", topics: ["Credibility", "Argument Flaws", "Assumptions", "Evaluation"], assessment: "Paper 2 Skills" },
+                    { title: "Quarter 3", focus: "Applied Logic", topics: ["Data Modeling", "Reasoned Arguments", "Evidence Impact", "Synthesis"], assessment: "Skills Mock" },
+                    { title: "Quarter 4", focus: "Exam Speed", topics: ["Long-form prep", "Time management", "Drills", "Common Pitfalls"], assessment: "Full Mock Exam" }
+                ]
+            }
+        };
+
+        const stateAverageAdoption = 65;
+        let adoptionChartInstance = null;
+        const courseNav = document.getElementById('course-nav');
+        const welcomeState = document.getElementById('welcome-state');
+        const dashboardState = document.getElementById('dashboard-state');
+        const courseTitle = document.getElementById('course-title');
+        const courseIcon = document.getElementById('course-icon');
+        const courseOverview = document.getElementById('course-overview');
+        const courseAdoptionStat = document.getElementById('course-adoption-stat');
+        const yagContainer = document.getElementById('yag-container');
+        const scopeContainer = document.getElementById('scope-sequence-container');
+        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        const sidebar = document.getElementById('sidebar');
+
+        mobileMenuBtn.addEventListener('click', () => sidebar.classList.toggle('-translate-x-full'));
+
+        function init() {
+            Object.keys(curriculumData).forEach(course => {
+                const btn = document.createElement('button');
+                btn.className = 'nav-btn w-full text-left px-4 py-3 rounded-lg text-slate-700 font-medium hover:text-slate-900 transition flex items-center gap-3 no-print';
+                btn.innerHTML = `<span class="unicode-icon opacity-70">${curriculumData[course].icon}</span> <span>${course}</span>`;
+                btn.onclick = () => selectCourse(course, btn);
+                courseNav.appendChild(btn);
+            });
+        }
+
+        function selectCourse(courseName, btnElement) {
+            welcomeState.classList.add('hidden');
+            dashboardState.classList.remove('hidden');
+            if(window.innerWidth < 768) sidebar.classList.add('-translate-x-full');
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            if(btnElement) btnElement.classList.add('active');
+
+            const data = curriculumData[courseName];
+            courseTitle.textContent = `AICE ${courseName}`;
+            courseIcon.innerHTML = data.icon;
+            courseOverview.textContent = data.overview;
+            animateValue(courseAdoptionStat, 0, data.adoption, 800);
+
+            yagContainer.innerHTML = '';
+            data.quarters.forEach((q, i) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-5 rounded-xl shadow-sm border border-slate-200 yag-card';
+                card.innerHTML = `
+                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">${q.title}</div>
+                    <h4 class="font-bold text-slate-800 text-lg leading-tight mb-2">${q.focus}</h4>
+                    <p class="text-sm text-slate-500">${q.topics.slice(0,2).join(', ')}...</p>
+                `;
+                yagContainer.appendChild(card);
+            });
+
+            scopeContainer.innerHTML = '';
+            data.quarters.forEach((q) => {
+                const item = document.createElement('div');
+                item.className = 'p-1';
+                
+                const headerBtn = document.createElement('button');
+                headerBtn.className = 'w-full text-left px-4 py-4 flex justify-between items-center hover:bg-slate-50 rounded-lg transition-colors focus:outline-none no-print';
+                headerBtn.innerHTML = `
+                    <span class="font-semibold text-slate-800">${q.title}: <span class="font-normal text-slate-600">${q.focus}</span></span>
+                    <span class="text-slate-400 transform transition-transform duration-200 unicode-icon">&#x25BC;</span>
+                `;
+
+                // Hidden but visible in print
+                const printTitle = document.createElement('h4');
+                printTitle.className = 'hidden print-only font-bold text-lg mt-6 border-b pb-2';
+                printTitle.textContent = `${q.title}: ${q.focus}`;
+                
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'accordion-content px-4 py-0 text-slate-600 border-l-2 border-slate-200 ml-6';
+                contentDiv.innerHTML = `
+                    <div class="pb-6 pt-2">
+                        <ul class="mb-4 text-sm">${q.topics.map(t => `<li class="mb-1">• ${t}</li>`).join('')}</ul>
+                        <div class="bg-slate-50 p-2 rounded border text-xs">
+                            <strong>Assessment:</strong> ${q.assessment}
+                        </div>
+                    </div>
+                `;
+
+                headerBtn.onclick = () => {
+                    const isOpen = contentDiv.classList.contains('open');
+                    document.querySelectorAll('.accordion-content').forEach(el => { el.classList.remove('open'); el.style.maxHeight = null; });
+                    if(!isOpen) {
+                        contentDiv.classList.add('open');
+                        contentDiv.style.maxHeight = contentDiv.scrollHeight + "px";
+                    }
+                };
+
+                item.appendChild(headerBtn);
+                item.appendChild(printTitle);
+                item.appendChild(contentDiv);
+                scopeContainer.appendChild(item);
+            });
+
+            updateChart(courseName, data.adoption);
+        }
+
+        function updateChart(courseName, adoptionRate) {
+            const ctx = document.getElementById('adoptionChart').getContext('2d');
+            const chartData = {
+                labels: [courseName, 'AICE Avg'],
+                datasets: [{
+                    data: [adoptionRate, stateAverageAdoption],
+                    backgroundColor: ['rgba(14, 165, 233, 0.7)', 'rgba(148, 163, 184, 0.4)'],
+                    borderRadius: 6
+                }]
+            };
+            if (adoptionChartInstance) {
+                adoptionChartInstance.data = chartData;
+                adoptionChartInstance.update();
+            } else {
+                adoptionChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: chartData,
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, max: 100 } }
+                    }
+                });
+            }
+        }
+
+        function animateValue(obj, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                obj.innerHTML = Math.floor(progress * (end - start) + start) + "%";
+                if (progress < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        init();
+    </script>
+</body>
+</html>
